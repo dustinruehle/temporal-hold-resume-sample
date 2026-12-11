@@ -28,8 +28,8 @@ Each step except the wait is an [Activity](https://docs.temporal.io/activity-def
 
 ## Before you begin
 
-- Node.js 20 or later.
-- The Temporal CLI. To install it, see [Set up the Temporal CLI](https://docs.temporal.io/cli/setup-cli).
+- [Node.js](https://nodejs.org/en/download) 20 or later.
+- The Temporal CLI, which includes the local dev server and UI. On macOS or Linux with Homebrew, run `brew install temporal`. On Windows, or without Homebrew, download it from [Set up the Temporal CLI](https://docs.temporal.io/cli/setup-cli). Check it with `temporal --version`.
 
 ## Quick start
 
