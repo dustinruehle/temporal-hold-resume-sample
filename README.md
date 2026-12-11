@@ -33,13 +33,15 @@ Each step except the wait is an [Activity](https://docs.temporal.io/activity-def
 
 ## Quick start
 
-Open three terminals in the repo folder.
-
-1. Install dependencies:
+1. Get the code and install dependencies:
 
    ```bash
+   git clone https://github.com/dustinruehle/temporal-hold-resume-sample.git
+   cd temporal-hold-resume-sample
    npm install
    ```
+
+   Open two more terminals in this folder. You use three in all.
 
 2. In terminal 1, start the dev server. This also registers the three Search Attributes the sample uses (`PaymentStep`, `PaymentHeld` and `Bank`):
 
@@ -74,9 +76,10 @@ The npm scripts read `TEMPORAL_ADDRESS` (default `localhost:7233`). The `tempora
 npm run start-run -- pay-retry --fail-reserve 4
 npm run event -- rate pay-retry
 npm run event -- funding pay-retry
+npm run status -- pay-retry
 ```
 
-The ledger call fails four times, then succeeds. Terminal 2 shows each failure. In the UI, the pending Activity shows its attempt count and last failure while it waits to retry.
+The ledger call fails four times, then succeeds on attempt 5, about 15 seconds later. Terminal 2 shows each failure. Run the status command again until `step` is `Done`. In the UI, the pending Activity shows its attempt count and last failure while it waits to retry.
 
 **How it works:** every Activity has a [Retry Policy](https://docs.temporal.io/encyclopedia/retry-policies) (`src/workflows.ts`). Temporal retries with backoff; the Activity code only throws.
 
@@ -131,6 +134,7 @@ Send the events in any order, even before the run reaches the wait step:
 npm run start-run -- pay-4
 npm run event -- funding pay-4
 npm run event -- rate pay-4
+npm run status -- pay-4
 ```
 
 The run finishes. Each event is stored in the run's history when it arrives.
@@ -180,6 +184,7 @@ Deploy the fix: stop the Worker and start it again without `--with-bug`. Then re
 
 ```bash
 npm run reset -- pay-7 --to "Send payment"
+npm run status -- pay-7
 ```
 
 The run finishes. The old run stays in the list as `FAILED`. In the UI, the new run keeps Validate, Reserve funds and both events from history. Only Send payment and Notify run again.
