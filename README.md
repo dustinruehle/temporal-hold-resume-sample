@@ -49,6 +49,8 @@ Each step except the wait is an [Activity](https://docs.temporal.io/activity-def
    npm run server
    ```
 
+   The server keeps runs in memory, so stopping it clears them.
+
 3. In terminal 2, start the Worker:
 
    ```bash
@@ -99,6 +101,7 @@ npm run status
 
 ```bash
 npm run release -- pay-2b
+npm run status
 ```
 
 To hold every running payment for one bank at once, send the same `hold` Signal to all runs that match a [List Filter](https://docs.temporal.io/list-filter):
@@ -117,6 +120,7 @@ The batch runs in the background, so give it a few seconds. Then only the Bank C
 temporal workflow signal --query 'Bank="Bank C" AND ExecutionStatus="Running"' --name release --yes
 npm run event -- rate pay-3a pay-3b pay-3c
 npm run event -- funding pay-3a pay-3b pay-3c
+npm run status
 ```
 
 **How it works:**
@@ -152,6 +156,7 @@ Wait 30 seconds, then:
 npm run status -- pay-5
 npm run event -- funding pay-5
 npm run release -- pay-5
+npm run status -- pay-5
 ```
 
 The status shows the run held with the reason `Timed out after 30 seconds waiting for funding`, instead of failing. It finishes after the event and the release.
@@ -179,9 +184,16 @@ Run a payment:
 npm run start-run -- pay-7
 npm run event -- rate pay-7
 npm run event -- funding pay-7
+npm run status
 ```
 
-The run fails at **Send payment**. `npm run status` shows it as `FAILED`, and `temporal workflow describe --workflow-id pay-7` shows the error: `Bank rejected the payment: amount 1356.1507025 has more than two decimal places`. The bank's rejection is a business error, so the Activity marks it non-retryable.
+The run fails at **Send payment**: when `npm run status` shows `pay-7` as `FAILED`, see the error:
+
+```bash
+temporal workflow describe --workflow-id pay-7
+```
+
+Terminal 2 and the `describe` output show `Bank rejected the payment: amount 1356.1507025 has more than two decimal places`. The bank's rejection is a business error, so the Activity marks it non-retryable.
 
 Deploy the fix: in terminal 2, stop the Worker with Ctrl+C and start it without the bug:
 
@@ -213,23 +225,27 @@ A `hold` sent after the reset point also applies again, at the reset point. If t
 
 [Activity Pause](https://docs.temporal.io/activity-operations/pause) is in [Public Preview](https://docs.temporal.io/evaluate/product-release-stages#public-preview).
 
-Start a run whose ledger call keeps failing, then pause that step for this run only:
+Start a run whose ledger call keeps failing:
 
 ```bash
 npm run start-run -- pay-8 --fail-reserve 6
 npm run event -- rate pay-8
 npm run event -- funding pay-8
-temporal activity pause --workflow-id pay-8 --activity-id reserve-funds --reason "Ledger maintenance"
-temporal workflow describe --workflow-id pay-8
 ```
 
-Wait a few seconds after the start, until the ledger call is failing and retrying, then pause it. Pause within about 30 seconds, before the call succeeds on its own. The pending Activity shows `State Paused`, and its attempt count stops climbing. When the ledger is back:
+Wait a few seconds, until the Worker log shows the ledger call failing, then pause that step for this run only. Pause within about 30 seconds, before the call succeeds on its own:
 
 ```bash
+temporal activity pause --workflow-id pay-8 --activity-id reserve-funds --reason "Ledger maintenance"
+temporal workflow describe --workflow-id pay-8
 temporal activity unpause --workflow-id pay-8 --activity-id reserve-funds
 ```
 
-Retries resume. The ledger call fails a few more times, succeeds on attempt 7, and the run finishes.
+`pause` and `unpause` print nothing when they work. In the `describe` output, under Pending Activities, the step shows `State Paused` and its attempt count stops climbing. After unpause, the ledger call fails a few more times and succeeds on attempt 7. About 30 seconds later, check that the run finished:
+
+```bash
+npm run status -- pay-8
+```
 
 **How it works:** each step has a fixed Activity ID (`validate`, `reserve-funds`, `send-payment`, `notify`), so you can name it from the CLI or the UI. For more operator commands, see [Activity Operations](https://docs.temporal.io/activity-operations).
 
