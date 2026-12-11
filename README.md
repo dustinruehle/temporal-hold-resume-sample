@@ -1,0 +1,250 @@
+# Hold, resume and retry from a step with Temporal
+
+This sample is a small payment run written with the [Temporal TypeScript SDK](https://docs.temporal.io/develop/typescript). Everything runs on your laptop: a Temporal dev server, one Worker process and a few `npm run` commands.
+
+It shows you how to:
+
+- Hold **one** run at a step and resume it later, while other runs keep going. You can also hold every run that matches a query.
+- Wait for **two events from two sources**, in any order, with a timeout.
+- **Retry from a chosen step** after a failure, without rerunning the steps before it.
+- Retry failed calls automatically, with no retry code.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <img alt="Your laptop runs the Worker and the npm scripts. The Temporal dev server holds the Task Queue, each run's event history and the Temporal UI." src="docs/architecture-light.svg">
+</picture>
+
+## The payment run
+
+One Workflow, `paymentRun` in [`src/workflows.ts`](src/workflows.ts), runs five steps:
+
+1. **Validate** the payment.
+2. **Reserve funds** with a ledger API that sometimes fails.
+3. **Wait for rate and funding**: event A is an exchange rate from another bank; event B is a funding confirmation.
+4. **Send payment** to the bank.
+5. **Notify** the requester.
+
+Each step except the wait is an [Activity](https://docs.temporal.io/activity-definition), a function that calls another system. Before each step, the run checks whether an operator has held it. The [Activities](src/activities.ts) simulate the ledger and the bank, so nothing leaves your machine.
+
+## Before you begin
+
+- Node.js 20 or later.
+- The Temporal CLI. To install it, see [Set up the Temporal CLI](https://docs.temporal.io/cli/setup-cli).
+
+## Quick start
+
+Open three terminals in the repo folder.
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. In terminal 1, start the dev server. This also registers the three Search Attributes the sample uses (`PaymentStep`, `PaymentHeld` and `Bank`):
+
+   ```bash
+   npm run server
+   ```
+
+3. In terminal 2, start the Worker:
+
+   ```bash
+   npm run worker
+   ```
+
+4. In terminal 3, start a run, then send it both events:
+
+   ```bash
+   npm run start-run -- pay-1
+   npm run event -- rate pay-1
+   npm run event -- funding pay-1
+   npm run status -- pay-1
+   ```
+
+5. Open the Temporal UI at http://localhost:8233 and select `pay-1` to see each step in its event history.
+
+The npm scripts read `TEMPORAL_ADDRESS` (default `localhost:7233`). The `temporal` commands in scenarios 2 and 5 use the same default; if you changed the port, add `--address`.
+
+`npm run status` with no ID lists recent runs with their step, held flag and bank.
+
+## Scenario 1: automatic retries
+
+```bash
+npm run start-run -- pay-retry --fail-reserve 4
+npm run event -- rate pay-retry
+npm run event -- funding pay-retry
+```
+
+The ledger call fails four times, then succeeds. Terminal 2 shows each failure. In the UI, the pending Activity shows its attempt count and last failure while it waits to retry.
+
+**How it works:** every Activity has a [Retry Policy](https://docs.temporal.io/encyclopedia/retry-policies) (`src/workflows.ts`). Temporal retries with backoff; the Activity code only throws.
+
+## Scenario 2: hold one run, then a matching set
+
+Start three runs and hold only the second one:
+
+```bash
+npm run start-run -- pay-2a pay-2b pay-2c --bank "Bank B"
+npm run hold -- pay-2b --reason "Waiting on compliance review"
+npm run event -- rate pay-2a pay-2b pay-2c
+npm run event -- funding pay-2a pay-2b pay-2c
+npm run status
+```
+
+`pay-2a` and `pay-2c` finish. `pay-2b` reports `held: true` with your reason. In `npm run status -- pay-2b`, `step` is the last step it started and `heldBefore` is the step it waits to start. To continue it:
+
+```bash
+npm run release -- pay-2b
+```
+
+To hold every running payment for one bank at once, send the same `hold` Signal to all runs that match a [List Filter](https://docs.temporal.io/list-filter):
+
+```bash
+npm run start-run -- pay-3a pay-3b --bank "Bank C"
+npm run start-run -- pay-3c --bank "Bank D"
+temporal workflow signal --query 'Bank="Bank C" AND ExecutionStatus="Running"' \
+  --name hold --input '"Bank C rate feed is down"' --yes
+npm run status
+```
+
+The batch runs in the background, so give it a few seconds. Then only the Bank C runs are held. Release them and send all three runs their events:
+
+```bash
+temporal workflow signal --query 'Bank="Bank C" AND ExecutionStatus="Running"' --name release --yes
+npm run event -- rate pay-3a pay-3b pay-3c
+npm run event -- funding pay-3a pay-3b pay-3c
+```
+
+**How it works:**
+
+- `hold` and `release` are [Signals](https://docs.temporal.io/develop/typescript/workflows/message-passing). The Workflow keeps a `held` flag and checks it with `condition()` before each step.
+- A step that is already running finishes first. To stop a step while it retries, see scenario 5.
+- The `PaymentHeld` and `Bank` Search Attributes let you find and filter held runs in the UI and CLI.
+- For the batch form, see [`temporal workflow signal`](https://docs.temporal.io/cli/command-reference/workflow#signal).
+
+## Scenario 3: wait on event A and event B
+
+Send the events in any order, even before the run reaches the wait step:
+
+```bash
+npm run start-run -- pay-4
+npm run event -- funding pay-4
+npm run event -- rate pay-4
+```
+
+The run finishes. Each event is stored in the run's history when it arrives.
+
+Now let one event go missing:
+
+```bash
+npm run start-run -- pay-5 --timeout "30 seconds"
+npm run event -- rate pay-5
+```
+
+After 30 seconds, `npm run status -- pay-5` shows the run held with the reason `Timed out after 30 seconds waiting for funding`. The run doesn't fail. Send the missing event and release it:
+
+```bash
+npm run event -- funding pay-5
+npm run release -- pay-5
+```
+
+If an event can arrive before its run exists, add `--start`. This uses [Signal-With-Start](https://docs.temporal.io/develop/typescript/workflows/message-passing#signal-with-start), which starts the run and delivers the event in one call:
+
+```bash
+npm run event -- funding pay-6 --start
+npm run event -- rate pay-6
+```
+
+**How it works:** the Workflow calls `condition()` with a timeout and resumes when both events are set. The default timeout is 2 minutes; set it per run with `--timeout`.
+
+## Scenario 4: retry from a chosen step
+
+Simulate a bad deploy. In terminal 2, stop the Worker with Ctrl+C and start it with the bug turned on:
+
+```bash
+npm run worker -- --with-bug
+```
+
+Run a payment:
+
+```bash
+npm run start-run -- pay-7
+npm run event -- rate pay-7
+npm run event -- funding pay-7
+```
+
+The run fails at **Send payment**. `npm run status` shows it as `FAILED`, and `temporal workflow describe --workflow-id pay-7` shows the error: `Bank rejected the payment: amount 1356.1507025 has more than two decimal places`. The bank's rejection is a business error, so the Activity marks it non-retryable.
+
+Deploy the fix: stop the Worker and start it again without `--with-bug`. Then retry from the step that failed:
+
+```bash
+npm run reset -- pay-7 --to "Send payment"
+```
+
+The run finishes. The old run stays in the list as `FAILED`. In the UI, the new run keeps Validate, Reserve funds and both events from history. Only Send payment and Notify run again.
+
+You can reset to any step. For example, `--to "Reserve funds"` runs the ledger call again. Signals that arrived after the reset point are applied again by default, so the run doesn't wait for events it already received.
+
+A `hold` sent after the reset point also applies again, at the reset point. If the new run is held, release it, or reset with `temporal workflow reset --reapply-exclude Signal` and send the events again.
+
+**How it works:**
+
+- [Reset](https://docs.temporal.io/workflow-execution/event#reset) starts a new run from a point in the event history.
+- [`src/reset-to-step.ts`](src/reset-to-step.ts) finds where the run began the chosen step and resets to that point. You can also reset from the UI, or with `temporal workflow reset`.
+- Reserve funds and Send payment each send an idempotency key that is the same on every attempt and after a reset (the Workflow ID plus the step name), so the ledger and the bank can drop duplicates. Make every step you might reset to safe to run twice.
+- The key depends on the Workflow ID, so each payment needs its own ID. The scripts start runs with `REJECT_DUPLICATE`, which refuses an ID that was used before.
+
+## Scenario 5: pause one step from the CLI
+
+[Activity Pause](https://docs.temporal.io/activity-operations/pause) is in [Public Preview](https://docs.temporal.io/evaluate/product-release-stages#public-preview).
+
+Start a run whose ledger call keeps failing, then pause that step for this run only:
+
+```bash
+npm run start-run -- pay-8 --fail-reserve 6
+npm run event -- rate pay-8
+npm run event -- funding pay-8
+temporal activity pause --workflow-id pay-8 --activity-id reserve-funds --reason "Ledger maintenance"
+temporal workflow describe --workflow-id pay-8
+```
+
+Wait a few seconds after the start, until the ledger call is failing and retrying, then pause it. Pause within about 30 seconds, before the call succeeds on its own. The pending Activity shows `State Paused`, and its attempt count stops climbing. When the ledger is back:
+
+```bash
+temporal activity unpause --workflow-id pay-8 --activity-id reserve-funds
+```
+
+Retries resume. The ledger call fails a few more times, succeeds on attempt 7, and the run finishes.
+
+**How it works:** each step has a fixed Activity ID (`validate`, `reserve-funds`, `send-payment`, `notify`), so you can name it from the CLI or the UI. For more operator commands, see [Activity Operations](https://docs.temporal.io/activity-operations).
+
+## Run the tests
+
+```bash
+npm test
+```
+
+[`test/payment-run.test.ts`](test/payment-run.test.ts) covers scenarios 1 to 4, except the batch hold and `--start`, against a local test server. It includes a check that Reset doesn't rerun earlier steps. The first run downloads a dev server binary. To learn more, see [Testing](https://docs.temporal.io/develop/typescript/best-practices/testing-suite).
+
+## Project layout
+
+| Path | What it holds |
+|---|---|
+| `src/workflows.ts` | The `paymentRun` Workflow: steps, hold, events, timeout |
+| `src/activities.ts` | Simulated ledger and bank calls |
+| `src/shared.ts` | Signal, Query and Search Attribute definitions, input types |
+| `src/reset-to-step.ts` | Finds a step in the event history and resets to it |
+| `src/worker.ts` | The Worker process |
+| `src/scripts/` | The `npm run` commands |
+| `test/` | Mocha tests |
+
+## Going further
+
+- **Point at another server:** set `TEMPORAL_ADDRESS` and `TEMPORAL_NAMESPACE`. To connect to Temporal Cloud, add TLS or an API key in `src/client.ts` and in the Worker connection.
+- **Pause a whole run:** [Workflow Pause](https://docs.temporal.io/encyclopedia/workflow/workflow-pause) is in [Pre-release](https://docs.temporal.io/evaluate/product-release-stages#pre-release). This sample holds runs with Signals instead, so it doesn't need a Pre-release feature.
+- **Use an AI coding agent:** [Temporal Skills](https://docs.temporal.io/with-ai) give Claude Code, Cursor or Codex Temporal expertise while you change this sample.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

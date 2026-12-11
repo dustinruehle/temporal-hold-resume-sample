@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 330" font-family="Inter,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Your laptop on the left runs the Worker and the npm scripts. The Temporal dev server on the right holds the Task Queue, the event history and the Temporal UI.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker></defs>
+<rect width="820" height="330" fill="#ffffff"/>
+<rect x="14" y="14" width="440" height="302" rx="12" fill="none" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="30" y="40" font-size="15" font-weight="700" fill="#14171a">Your laptop (your code)</text>
+<rect x="34" y="58" width="400" height="128" rx="10" fill="#f6f8fa" stroke="#94a3b8"/>
+<text x="50" y="82" font-size="14" font-weight="700" fill="#14171a">Worker  (npm run worker)</text>
+<text x="50" y="106" font-size="12.5" fill="#14171a">Workflow paymentRun:</text>
+<text x="50" y="125" font-size="12" fill="#5b636b">Validate, Reserve funds, Wait for rate and funding,</text>
+<text x="50" y="142" font-size="12" fill="#5b636b">Send payment, Notify</text>
+<text x="50" y="166" font-size="12.5" fill="#14171a">Activities: simulated ledger and bank</text>
+<rect x="34" y="202" width="400" height="96" rx="10" fill="#f6f8fa" stroke="#94a3b8"/>
+<text x="50" y="226" font-size="14" font-weight="700" fill="#14171a">npm scripts (the client)</text>
+<text x="50" y="250" font-size="12" fill="#5b636b">start-run, status, hold, release,</text>
+<text x="50" y="268" font-size="12" fill="#5b636b">event rate | funding, reset --to "step"</text>
+<text x="50" y="286" font-size="12" fill="#5b636b">plus the temporal CLI for batch hold and Activity Pause</text>
+<rect x="560" y="14" width="246" height="302" rx="12" fill="none" stroke="#0b7a4b" stroke-width="1.6"/>
+<text x="576" y="40" font-size="15" font-weight="700" fill="#14171a">Temporal dev server</text>
+<rect x="578" y="58" width="210" height="62" rx="10" fill="#eaf6ef" stroke="#0b7a4b"/>
+<text x="592" y="82" font-size="13.5" font-weight="700" fill="#14171a">Task Queue</text>
+<text x="592" y="102" font-size="12" fill="#5b636b">payment-runs</text>
+<rect x="578" y="132" width="210" height="76" rx="10" fill="#eaf6ef" stroke="#0b7a4b"/>
+<text x="592" y="156" font-size="13.5" font-weight="700" fill="#14171a">Event history per run</text>
+<text x="592" y="176" font-size="12" fill="#5b636b">steps, Signals, timers;</text>
+<text x="592" y="193" font-size="12" fill="#5b636b">Reset starts from any point</text>
+<rect x="578" y="220" width="210" height="78" rx="10" fill="#eaf6ef" stroke="#0b7a4b"/>
+<text x="592" y="244" font-size="13.5" font-weight="700" fill="#14171a">Temporal UI</text>
+<text x="592" y="264" font-size="12" fill="#5b636b">localhost:8233</text>
+<text x="592" y="282" font-size="12" fill="#5b636b">PaymentStep, PaymentHeld, Bank</text>
+<path d="M434 100 L576 90" stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<text x="452" y="84" font-size="11.5" fill="#5b636b">polls for tasks</text>
+<path d="M434 250 L576 172" stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<text x="492" y="252" font-size="11.5" fill="#5b636b">start, Signal,</text>
+<text x="492" y="267" font-size="11.5" fill="#5b636b">Query, Reset</text>
+</svg>

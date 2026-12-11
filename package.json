@@ -1,0 +1,40 @@
+{
+  "name": "temporal-hold-resume-sample",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Temporal TypeScript sample: hold and resume one run, wait on two events, and retry from a chosen step.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "server": "temporal server start-dev --search-attribute PaymentStep=Keyword --search-attribute PaymentHeld=Bool --search-attribute Bank=Keyword",
+    "worker": "ts-node src/worker.ts",
+    "start-run": "ts-node src/scripts/start.ts",
+    "status": "ts-node src/scripts/status.ts",
+    "hold": "ts-node src/scripts/hold.ts",
+    "release": "ts-node src/scripts/release.ts",
+    "event": "ts-node src/scripts/event.ts",
+    "reset": "ts-node src/scripts/reset.ts",
+    "build": "tsc --noEmit",
+    "test": "mocha --exit --timeout 60000 --require ts-node/register 'test/**/*.test.ts'"
+  },
+  "dependencies": {
+    "@temporalio/activity": "^1.28.0",
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/common": "^1.28.0",
+    "@temporalio/proto": "^1.28.0",
+    "@temporalio/worker": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0",
+    "long": "^5.3.2"
+  },
+  "devDependencies": {
+    "@temporalio/testing": "^1.28.0",
+    "@tsconfig/node20": "^20.1.11",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.19.43",
+    "mocha": "^12.0.3",
+    "ts-node": "^10.9.2",
+    "typescript": "~5.9.0"
+  }
+}
