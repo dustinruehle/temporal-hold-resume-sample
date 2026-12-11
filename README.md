@@ -146,12 +146,15 @@ npm run start-run -- pay-5 --timeout "30 seconds"
 npm run event -- rate pay-5
 ```
 
-After 30 seconds, `npm run status -- pay-5` shows the run held with the reason `Timed out after 30 seconds waiting for funding`. The run doesn't fail. Send the missing event and release it:
+Wait 30 seconds, then:
 
 ```bash
+npm run status -- pay-5
 npm run event -- funding pay-5
 npm run release -- pay-5
 ```
+
+The status shows the run held with the reason `Timed out after 30 seconds waiting for funding`, instead of failing. It finishes after the event and the release.
 
 If an event can arrive before its run exists, add `--start`. This uses [Signal-With-Start](https://docs.temporal.io/develop/typescript/workflows/message-passing#signal-with-start), which starts the run and delivers the event in one call:
 
@@ -164,7 +167,7 @@ npm run event -- rate pay-6
 
 ## Scenario 4: retry from a chosen step
 
-Simulate a bad deploy. In terminal 2, stop the Worker with Ctrl+C and start it with the bug turned on:
+Simulate a bad deploy. First run `npm run status` and check that no payment is still `RUNNING`: the bug affects any payment that reaches Send payment. Then, in terminal 2, stop the Worker with Ctrl+C and start it with the bug turned on:
 
 ```bash
 npm run worker -- --with-bug
@@ -180,7 +183,13 @@ npm run event -- funding pay-7
 
 The run fails at **Send payment**. `npm run status` shows it as `FAILED`, and `temporal workflow describe --workflow-id pay-7` shows the error: `Bank rejected the payment: amount 1356.1507025 has more than two decimal places`. The bank's rejection is a business error, so the Activity marks it non-retryable.
 
-Deploy the fix: stop the Worker and start it again without `--with-bug`. Then retry from the step that failed:
+Deploy the fix: in terminal 2, stop the Worker with Ctrl+C and start it without the bug:
+
+```bash
+npm run worker
+```
+
+Then, in terminal 3, retry from the step that failed:
 
 ```bash
 npm run reset -- pay-7 --to "Send payment"
