@@ -72,6 +72,21 @@ The npm scripts read `TEMPORAL_ADDRESS` (default `localhost:7233`). The `tempora
 
 `npm run status` with no ID lists recent runs with their step, held flag and bank.
 
+## Use the Temporal UI
+
+The Temporal UI at http://localhost:8233 shows every run. You can also hold, release, reset and pause runs from it instead of the terminal.
+
+![The Workflows page lists every payment run with its status.](docs/screenshots/ui-1-workflows.png)
+
+- **Workflows** lists every run with its status. To filter the list, select the code icon (`</>`) at the right of the filter bar, enter a query such as `PaymentHeld = true`, and select **Search**.
+- Select a Workflow ID to open that run. Three tabs matter most here:
+  - **Event History**: every step, event and retry, in order.
+  - **Pending Activities**: a step that is waiting to retry, with its attempt count and last error.
+  - **Queries**: choose `status` and select **Run Query** to see the run's current state.
+- In an open run, **More Actions**, then **Send a Signal**, holds or releases it. **Reset** retries it from a step. On **Pending Activities**, **Pause** and **Unpause** stop and restart one step.
+
+Each scenario below says what to look at in the UI.
+
 ## Scenario 1: automatic retries
 
 ```bash
@@ -81,7 +96,11 @@ npm run event -- funding pay-retry
 npm run status -- pay-retry
 ```
 
-The ledger call fails four times, then succeeds on attempt 5, about 15 seconds later. Terminal 2 shows each failure. Run the status command again until `step` is `Done`. In the UI, the pending Activity shows its attempt count and last failure while it waits to retry.
+The ledger call fails four times, then succeeds on attempt 5, about 15 seconds later. Terminal 2 shows each failure. Run the status command again until `step` is `Done`.
+
+**In the UI:** while it retries, open `pay-retry` and select **Pending Activities**. `reserveFunds` shows its attempt count, the time of the next retry and the last error. After it succeeds, **Event History** shows the final attempt number on the step's Activity Task Started event.
+
+![Pending Activities shows reserveFunds on attempt 4, the next retry time and the last error.](docs/screenshots/ui-2-retry-pending.png)
 
 **How it works:** every Activity has a [Retry Policy](https://docs.temporal.io/encyclopedia/retry-policies) (`src/workflows.ts`). Temporal retries with backoff; the Activity code only throws.
 
@@ -97,12 +116,24 @@ npm run event -- funding pay-2a pay-2b pay-2c
 npm run status
 ```
 
-`pay-2a` and `pay-2c` finish. `pay-2b` reports `held: true` with your reason. In `npm run status -- pay-2b`, `step` is the last step it started and `heldBefore` is the step it waits to start. To continue it:
+`pay-2a` and `pay-2c` finish. `pay-2b` reports `held: true` with your reason. In `npm run status -- pay-2b`, `step` is the last step it started and `heldBefore` is the step it waits to start.
+
+**In the UI:** before you release `pay-2b`, filter Workflows with `PaymentHeld = true` to list held runs. Open `pay-2b`, select **Queries**, choose `status` and select **Run Query** to see the hold reason.
+
+![The Workflows list filtered to PaymentHeld = true.](docs/screenshots/ui-3-filter-held.png)
+
+![The status Query on pay-2b shows held true, the hold reason and the step it waits to start.](docs/screenshots/ui-4-query-status.png)
+
+To continue it:
 
 ```bash
 npm run release -- pay-2b
 npm run status
 ```
+
+You can also hold or release a run from the UI. Open the run, select **More Actions**, then **Send a Signal**. Choose `hold` and enter the reason in double quotes as **Data**, for example `"Waiting on compliance review"`. To release, choose `release` and leave **Data** empty. Select **Submit**.
+
+<img alt="The Send a Signal dialog with the hold Signal and a reason as Data." src="docs/screenshots/ui-5-send-signal.png" width="400">
 
 To hold every running payment for one bank at once, send the same `hold` Signal to all runs that match a [List Filter](https://docs.temporal.io/list-filter):
 
@@ -142,6 +173,10 @@ npm run status -- pay-4
 ```
 
 The run finishes. Each event is stored in the run's history when it arrives.
+
+**In the UI:** open `pay-4`, select **Event History**, then **Filter**, and show only Signal events. You see both events in the order they arrived.
+
+![Event History filtered to Signals shows fundingConfirmed, then rateReceived.](docs/screenshots/ui-6-history-signals.png)
 
 Now let one event go missing:
 
@@ -210,6 +245,10 @@ npm run status -- pay-7
 
 The run finishes. The old run stays in the list as `FAILED`. In the UI, the new run keeps Validate, Reserve funds and both events from history. Only Send payment and Notify run again.
 
+**Reset from the UI instead:** open the failed `pay-7` run and select **Reset**. In its **Event History**, find the Activity Task Scheduled event for `sendPayment`, then choose the Workflow Task Completed event just before it. Add a reason and select **Confirm**. The result is the same as `npm run reset`.
+
+<img alt="The Reset Workflow dialog with a Workflow Task Completed event chosen and a reason." src="docs/screenshots/ui-7-reset-dialog.png" width="400">
+
 You can reset to any step. For example, `--to "Reserve funds"` runs the ledger call again. Signals that arrived after the reset point are applied again by default, so the run doesn't wait for events it already received.
 
 A `hold` sent after the reset point also applies again, at the reset point. If the new run is held, release it, or reset with `temporal workflow reset --reapply-exclude Signal` and send the events again.
@@ -221,7 +260,7 @@ A `hold` sent after the reset point also applies again, at the reset point. If t
 - Reserve funds and Send payment each send an idempotency key that is the same on every attempt and after a reset (the Workflow ID plus the step name), so the ledger and the bank can drop duplicates. Make every step you might reset to safe to run twice.
 - The key depends on the Workflow ID, so each payment needs its own ID. The scripts start runs with `REJECT_DUPLICATE`, which refuses an ID that was used before.
 
-## Scenario 5: pause one step from the CLI
+## Scenario 5: pause one step
 
 [Activity Pause](https://docs.temporal.io/activity-operations/pause) is in [Public Preview](https://docs.temporal.io/evaluate/product-release-stages#public-preview).
 
@@ -246,6 +285,10 @@ temporal activity unpause --workflow-id pay-8 --activity-id reserve-funds
 ```bash
 npm run status -- pay-8
 ```
+
+**In the UI:** to see the paused step, open `pay-8` and select **Pending Activities** before you run `unpause`. The step shows who paused it, the reason and an **Unpause** button. To pause from the UI instead, select **Pause** on a retrying step, enter a reason and select **Pause**.
+
+![Pending Activities shows reserveFunds paused, with who paused it, the reason and an Unpause button.](docs/screenshots/ui-8-paused.png)
 
 **How it works:** each step has a fixed Activity ID (`validate`, `reserve-funds`, `send-payment`, `notify`), so you can name it from the CLI or the UI. For more operator commands, see [Activity Operations](https://docs.temporal.io/activity-operations).
 
